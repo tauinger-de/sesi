@@ -1,10 +1,10 @@
 # sesi
 
-A terminal picker for your Claude Code sessions. `sesi` lists every session under `~/.claude/projects`, most recently active first. Each entry shows the session name in its Claude Code color and the session's working directory. Pick one and `sesi` resumes it with `claude --resume`, started in that directory.
+A terminal picker for your Claude Code sessions. `sesi` lists every session under `~/.claude/projects`, most recently active first. Each entry shows the session name in its Claude Code color and the session's working directory. Pick one and `sesi` resumes it with `claude --resume`, started in that directory, or attaches to it if it is running in the background.
 
 ## Install
 
-Requires Go 1.27+ and `claude` on your `PATH`.
+Requires Go 1.27.4+ and a current Claude Code (`claude`, with `claude agents`) on your `PATH`. Runs on macOS and Linux; Windows is not supported (resuming replaces the process via `exec`). Tested on macOS only.
 
 ```sh
 go install github.com/tauinger-de/sesi@latest
@@ -24,19 +24,20 @@ sesi -no-cache   # rescan everything; neither read nor write the cache
 
 Type to filter: every space-separated keyword must appear in the session name or directory (case-insensitive). Matches stay most-recent-first.
 
-| Key              | Action                                 |
-| ---------------- | -------------------------------------- |
-| `↑`, `↓`         | move                                   |
-| `pgup`, `pgdn`   | page                                   |
-| `enter`          | resume (or attach to) the selected session |
-| `esc`            | clear the filter; with no filter, quit |
-| `ctrl+c`         | quit                                   |
+| Key            | Action                                     |
+| -------------- | ------------------------------------------ |
+| `↑`, `↓`       | move                                       |
+| `pgup`, `pgdn` | page                                       |
+| `enter`        | resume (or attach to) the selected session |
+| `esc`          | clear the filter; with no filter, quit     |
+| `ctrl+c`       | quit                                       |
 
 ## How it works
 
 - **Name**: the name set with `/rename`. If there is none, the auto-generated title, then the last prompt, then the short session ID.
+- **Color**: the color set with `/color`. The name and the selection bar use it; sessions without one use the terminal's default color.
 - **Order**: by the timestamp of the newest user or assistant message, not file modification time. Claude Code touches many session files at once, so mtime is unreliable.
-- **Hidden sessions**: sessions with no messages, and sessions that were continued in another session.
+- **Hidden sessions**: sessions with no user or assistant message, and sessions that were continued in another session.
 - **Cache**: `~/Library/Caches/sesi/index.json` (the OS user cache dir elsewhere). Transcripts are append-only, so a changed file is read only from where the last run stopped. Delete the file or use `-no-cache` to force a full rescan.
 - **Running sessions**: `sesi` asks `claude agents --json` which sessions are running and marks them:
   - `● bg · <state>`: a background session. Enter runs `claude attach <id>` instead of resuming, which would start a second copy.
@@ -45,4 +46,8 @@ Type to filter: every space-separated keyword must appear in the session name or
   - If `claude agents` fails, the picker says so and nothing is marked.
 - **Resume**: `sesi` changes to the session's working directory and replaces itself with `claude --resume <id>`. If that directory no longer exists, it exits with an error instead.
 
-`sesi` only reads `~/.claude/projects`; it never modifies session files.
+`sesi` never writes to `~/.claude`. It reads session transcripts, whose format is undocumented and may change with Claude Code updates. It is not affiliated with Anthropic.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
