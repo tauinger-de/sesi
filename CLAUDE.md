@@ -11,6 +11,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Toolchain: Go 1.27. Module path is `sesi` (local; change it in `go.mod` and all imports before publishing).
 
 ```sh
+make install                                         # go install into $GOBIN (~/go/bin, on PATH)
+make uninstall
 go build -o sesi .                                   # build (binary is gitignored)
 go test ./...                                        # all tests
 go test ./internal/sessions -run TestLoad            # single test
