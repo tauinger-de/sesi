@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Toolchain: Go 1.27. Module path is `sesi` (local; change it in `go.mod` and all imports before publishing).
+Toolchain: Go 1.27. Module path is `github.com/tauinger-de/sesi`.
 
 ```sh
 make install                                         # go install into $GOBIN (~/go/bin, on PATH)
@@ -18,7 +18,7 @@ go test ./...                                        # all tests
 go test ./internal/sessions -run TestLoad            # single test
 go vet ./...                                         # lint
 ./sesi                                               # picker
-./sesi -l                                            # non-interactive: id<TAB>cwd<TAB>title, newest first
+./sesi -l                                            # non-interactive: id<TAB>cwd<TAB>title<TAB>live, newest first
 ./sesi -no-cache                                     # ignore and do not write the index cache
 ```
 
@@ -29,8 +29,12 @@ go vet ./...                                         # lint
 - `internal/sessions`: discovery. `Load` globs `<projects>/*/*.jsonl`, refreshes each file through a worker pool, and returns sessions sorted by last activity.
   - `parse.go` folds transcript lines into a `meta` struct. Metadata lines are matched by byte prefix (`{"type":"custom-title"`, ...) and only those are unmarshalled. Conversation lines are unmarshalled into a 3-field struct for `type`/`timestamp`/`cwd`.
   - Index cache at `os.UserCacheDir()/sesi/index.json` (`~/Library/Caches/sesi/index.json`), keyed by transcript path, storing size, mtime and `meta` including the byte `Offset` of the last complete line. Transcripts are append-only, so a changed file is scanned only from `Offset`; a file smaller than `Offset` is rescanned from 0. An incomplete trailing line is never consumed. Bump `cacheVersion` whenever `meta` or its semantics change.
-- `internal/ui`: Bubble Tea v2 picker (`charm.land/bubbletea/v2`, `charm.land/bubbles/v2/list`, `charm.land/lipgloss/v2`; note the v2 `charm.land` import paths). A custom 2-line list delegate renders the colored title and `cwd · age`. `/` filters on title + cwd. Enter while typing a filter applies the filter instead of choosing.
-- `main.go`: flags, then `resume`: `chdir` to the session cwd and `syscall.Exec` `claude --resume <id>`, so `sesi` is replaced by `claude`.
+- `internal/ui`: Bubble Tea v2 picker (`charm.land/bubbletea/v2`, `charm.land/bubbles/v2/list`, `charm.land/lipgloss/v2`; note the v2 `charm.land` import paths). The `list.Model` only renders, via a custom 2-line delegate (colored title, then `cwd · age`); its title, filter bar, status bar and help are hidden. The model owns an always-focused `textinput`: every key except arrows, pgup/pgdn, enter, esc and ctrl+c goes to the input, and each change calls `list.SetFilterText` (synchronous) with `keywordFilter`. That filter is an AND of case-insensitive substrings and keeps the LRU order, unlike the default fuzzy filter, which ranks by score. Do not bind letter keys to actions: they must reach the input.
+- `internal/agents`: runs `claude agents --json` (Claude Code's official list of running sessions, ~0.2s) and keys the result by `sessionId`. `main.go` runs it in a goroutine concurrently with `sessions.Load`. Failure is non-fatal: sessions are just unmarked, and the picker shows the error.
+- `main.go`: flags, then `syscall.Exec` so `sesi` is replaced by `claude`:
+  - a background session (`kind: "background"`) → `claude attach <short id>`. `--resume` would start a second copy.
+  - anything else → `chdir` to the session cwd, then `claude --resume <id>`.
+- Sessions open in another terminal (`kind: "interactive"`) can't be attached. The picker's `confirm` state asks y/N before resuming them; while it's pending, keys don't reach the input.
 
 Selection rules (in `sessions.go`):
 - Title fallback: custom title, then AI title, then last prompt (whitespace collapsed), then short ID.

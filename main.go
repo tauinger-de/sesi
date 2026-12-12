@@ -10,8 +10,9 @@ import (
 	"strings"
 	"syscall"
 
-	"sesi/internal/sessions"
-	"sesi/internal/ui"
+	"github.com/tauinger-de/sesi/internal/agents"
+	"github.com/tauinger-de/sesi/internal/sessions"
+	"github.com/tauinger-de/sesi/internal/ui"
 )
 
 func main() {
@@ -22,7 +23,7 @@ func main() {
 }
 
 func run() error {
-	listOnly := flag.Bool("l", false, "print sessions (id, cwd, title) instead of opening the picker")
+	listOnly := flag.Bool("l", false, "print sessions (id, cwd, title, live state) instead of opening the picker")
 	noCache := flag.Bool("no-cache", false, "ignore and do not write the index cache")
 	flag.Parse()
 
@@ -36,14 +37,36 @@ func run() error {
 			return err
 		}
 	}
-	all, err := sessions.Load(projectsDir, cachePath)
+	claude, err := exec.LookPath("claude")
 	if err != nil {
 		return err
 	}
 
+	// Ask Claude Code which sessions are running while the transcripts load.
+	type liveResult struct {
+		m   map[string]agents.Agent
+		err error
+	}
+	liveCh := make(chan liveResult, 1)
+	go func() {
+		m, err := agents.Running(claude)
+		liveCh <- liveResult{m, err}
+	}()
+	all, err := sessions.Load(projectsDir, cachePath)
+	if err != nil {
+		return err
+	}
+	live := <-liveCh
+	if live.err != nil {
+		live.err = fmt.Errorf("running sessions unknown: claude agents --json: %w", live.err)
+	}
+
 	if *listOnly {
+		if live.err != nil {
+			fmt.Fprintln(os.Stderr, "sesi:", live.err)
+		}
 		for _, s := range all {
-			fmt.Printf("%s\t%s\t%s\n", s.ID, s.Cwd, s.Title)
+			fmt.Printf("%s\t%s\t%s\t%s\n", s.ID, s.Cwd, s.Title, liveColumn(live.m, s.ID))
 		}
 		return nil
 	}
@@ -51,29 +74,58 @@ func run() error {
 		return fmt.Errorf("no sessions found in %s", projectsDir)
 	}
 
-	chosen, err := ui.Pick(all)
+	chosen, err := ui.Pick(all, live.m, live.err)
 	if err != nil || chosen == nil {
 		return err
 	}
-	return resume(*chosen)
+	if a := chosen.Agent; a != nil && a.Background() {
+		return attach(claude, chosen.Session, *a)
+	}
+	return resume(claude, chosen.Session)
+}
+
+// liveColumn is the -l state column: "bg:<id>:<state>", "open:<status>" or "-".
+func liveColumn(live map[string]agents.Agent, id string) string {
+	a, ok := live[id]
+	switch {
+	case !ok:
+		return "-"
+	case a.Background():
+		return "bg:" + a.ID + ":" + a.State
+	default:
+		return "open:" + a.Status
+	}
 }
 
 // resume replaces this process with `claude --resume <id>` running in the
 // session's cwd. Claude Code looks sessions up by the cwd's project dir, so
 // starting anywhere else would not find it.
-func resume(s sessions.Session) error {
+func resume(claude string, s sessions.Session) error {
 	if err := os.Chdir(s.Cwd); err != nil {
 		return fmt.Errorf("session %s: working directory unavailable: %w", s.ID, err)
 	}
-	claude, err := exec.LookPath("claude")
-	if err != nil {
-		return err
+	return syscall.Exec(claude, []string{"claude", "--resume", s.ID}, envWithPWD(s.Cwd))
+}
+
+// attach replaces this process with `claude attach <id>` for a session that
+// runs in the background. Resuming it instead would start a second copy.
+func attach(claude string, s sessions.Session, a agents.Agent) error {
+	if a.ID == "" {
+		return fmt.Errorf("session %s runs in the background but has no attach id", s.ID)
 	}
-	env := []string{"PWD=" + s.Cwd}
+	env := os.Environ()
+	if os.Chdir(s.Cwd) == nil { // nice to have; attach does not need it
+		env = envWithPWD(s.Cwd)
+	}
+	return syscall.Exec(claude, []string{"claude", "attach", a.ID}, env)
+}
+
+func envWithPWD(cwd string) []string {
+	env := []string{"PWD=" + cwd}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "PWD=") {
 			env = append(env, kv)
 		}
 	}
-	return syscall.Exec(claude, []string{"claude", "--resume", s.ID}, env)
+	return env
 }

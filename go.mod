@@ -1,4 +1,4 @@
-module sesi
+module github.com/tauinger-de/sesi
 
 go 1.27.4
 
