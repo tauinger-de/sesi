@@ -7,6 +7,9 @@ A terminal picker for your Claude Code sessions. `sesi` lists every session unde
 Requires Go 1.27.4+ and a current Claude Code (`claude`, with `claude agents`) on your `PATH`. Runs on macOS and Linux; Windows is not supported (resuming replaces the process via `exec`). Tested on macOS only.
 
 ```sh
+brew install tauinger-de/tap/sesi
+
+# or with Go
 go install github.com/tauinger-de/sesi@latest
 
 # or from a clone
