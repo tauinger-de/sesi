@@ -4,7 +4,7 @@ A terminal picker for your Claude Code sessions. `sesi` lists every session unde
 
 ## Install
 
-Requires Go 1.27.4+ and a current Claude Code (`claude`, with `claude agents`) on your `PATH`. Runs on macOS and Linux; Windows is not supported (resuming replaces the process via `exec`). Tested on macOS only.
+Requires a current Claude Code (`claude`, with `claude agents`) on your `PATH`. Building with Go needs Go 1.27.4+; Homebrew takes care of that itself. Runs on macOS and Linux; Windows is not supported (resuming replaces the process via `exec`). Tested on macOS only.
 
 ```sh
 brew install tauinger-de/tap/sesi
