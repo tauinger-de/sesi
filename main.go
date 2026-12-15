@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
@@ -14,6 +15,20 @@ import (
 	"github.com/tauinger-de/sesi/internal/sessions"
 	"github.com/tauinger-de/sesi/internal/ui"
 )
+
+// version is set by release builds via -ldflags "-X main.version=...".
+// Otherwise it comes from the module version Go stamps into the binary.
+var version = ""
+
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
+		return bi.Main.Version
+	}
+	return "unknown"
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -25,7 +40,13 @@ func main() {
 func run() error {
 	listOnly := flag.Bool("l", false, "print sessions (id, cwd, title, live state) instead of opening the picker")
 	noCache := flag.Bool("no-cache", false, "ignore and do not write the index cache")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("sesi", versionString())
+		return nil
+	}
 
 	projectsDir, err := sessions.DefaultProjectsDir()
 	if err != nil {

@@ -20,6 +20,7 @@ make uninstall
 sesi             # open the picker
 sesi -l          # print sessions as id<TAB>cwd<TAB>title<TAB>live, newest first
 sesi -no-cache   # rescan everything; neither read nor write the cache
+sesi -version    # print the version
 ```
 
 Type to filter: every space-separated keyword must appear in the session name or directory (case-insensitive). Matches stay most-recent-first.

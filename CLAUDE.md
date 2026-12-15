@@ -20,6 +20,7 @@ go vet ./...                                         # lint
 ./sesi                                               # picker
 ./sesi -l                                            # non-interactive: id<TAB>cwd<TAB>title<TAB>live, newest first
 ./sesi -no-cache                                     # ignore and do not write the index cache
+./sesi -version                                      # version: -X main.version ldflag, else Go build info
 ```
 
 `./sesi -l` is the quickest way to check discovery changes against real data; the picker needs a TTY.
