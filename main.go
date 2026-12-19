@@ -3,10 +3,12 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -40,6 +42,7 @@ func main() {
 func run() error {
 	listOnly := flag.Bool("l", false, "print sessions (id, cwd, title, live state) instead of opening the picker")
 	noCache := flag.Bool("no-cache", false, "ignore and do not write the index cache")
+	query := flag.String("s", "", "full-text `query`: search the conversation text; with -l print the matches (and a snippet)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -86,8 +89,20 @@ func run() error {
 		if live.err != nil {
 			fmt.Fprintln(os.Stderr, "sesi:", live.err)
 		}
+		if *query == "" {
+			for _, s := range all {
+				fmt.Printf("%s\t%s\t%s\t%s\n", s.ID, s.Cwd, s.Title, liveColumn(live.m, s.ID))
+			}
+			return nil
+		}
+		hits, err := sessions.Search(context.Background(), all, *query)
+		if err != nil {
+			return err
+		}
 		for _, s := range all {
-			fmt.Printf("%s\t%s\t%s\t%s\n", s.ID, s.Cwd, s.Title, liveColumn(live.m, s.ID))
+			if h, ok := hits[s.ID]; ok {
+				fmt.Printf("%s\t%s\t%s\t%s\t%s\n", s.ID, s.Cwd, s.Title, liveColumn(live.m, s.ID), h.Snippet)
+			}
 		}
 		return nil
 	}
@@ -95,7 +110,17 @@ func run() error {
 		return fmt.Errorf("no sessions found in %s", projectsDir)
 	}
 
-	chosen, err := ui.Pick(all, live.m, live.err)
+	trash := sessions.DefaultTrashDir()
+	claudeDir := filepath.Dir(projectsDir)
+	chosen, err := ui.Pick(all, live.m, ui.Options{
+		LiveErr: live.err,
+		Query:   *query,
+		Search:  sessions.Search,
+		Trash:   trash != "",
+		Delete: func(s sessions.Session) error {
+			return sessions.Remove(s, claudeDir, trash)
+		},
+	})
 	if err != nil || chosen == nil {
 		return err
 	}

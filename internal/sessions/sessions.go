@@ -21,6 +21,10 @@ type Session struct {
 	Color      string    // Claude Code color name (e.g. "green"), empty if unset
 	Cwd        string    // working directory to resume in
 	LastActive time.Time // newest message timestamp, else file mtime
+	// Continued lists the transcripts of hidden sessions that were continued
+	// in this one (directly or through a chain), oldest link last. They are
+	// part of this conversation: search reads them and delete removes them.
+	Continued []string
 }
 
 // DefaultProjectsDir returns ~/.claude/projects.
@@ -101,16 +105,23 @@ func Load(projectsDir, cachePath string) ([]Session, error) {
 
 	fresh := cacheFile{Version: cacheVersion, Entries: map[string]cacheEntry{}}
 	var out []Session
+	continuedIn := map[string][]string{} // successor ID -> predecessor transcripts
 	for r := range results {
 		if !r.ok {
 			continue
 		}
 		fresh.Entries[r.path] = r.entry
+		if next := r.entry.Meta.ContinuedIn; next != "" {
+			continuedIn[next] = append(continuedIn[next], r.path)
+		}
 		if s, ok := toSession(r.path, r.entry); ok {
 			out = append(out, s)
 		}
 	}
 	writeCache(cachePath, fresh)
+	for i := range out {
+		out[i].Continued = predecessors(out[i].ID, continuedIn)
+	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].LastActive.After(out[j].LastActive) })
 	return out, nil
@@ -143,7 +154,7 @@ func toSession(path string, e cacheEntry) (Session, bool) {
 	if cwd == "" || m.ContinuedIn != "" {
 		return Session{}, false
 	}
-	id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	id := sessionID(path)
 	return Session{
 		ID:         id,
 		Path:       path,
@@ -154,6 +165,31 @@ func toSession(path string, e cacheEntry) (Session, bool) {
 		LastActive: lastActive(m, e.ModTime),
 	}, true
 }
+
+// predecessors follows continued-in links backwards from id.
+func predecessors(id string, continuedIn map[string][]string) []string {
+	var out []string
+	seen := map[string]bool{id: true}
+	queue := []string{id}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		paths := continuedIn[cur]
+		sort.Strings(paths)
+		for _, p := range paths {
+			prev := sessionID(p)
+			if seen[prev] {
+				continue
+			}
+			seen[prev] = true
+			out = append(out, p)
+			queue = append(queue, prev)
+		}
+	}
+	return out
+}
+
+func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".jsonl") }
 
 func lastActive(m meta, modTime time.Time) time.Time {
 	if m.LastActivity.IsZero() {
@@ -168,10 +204,7 @@ func title(m meta, id string) string {
 			return t
 		}
 	}
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
+	return shortID(id)
 }
 
 func readCache(path string) cacheFile {

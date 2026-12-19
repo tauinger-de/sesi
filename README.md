@@ -22,19 +22,26 @@ make uninstall
 ```sh
 sesi             # open the picker
 sesi -l          # print sessions as id<TAB>cwd<TAB>title<TAB>live, newest first
+sesi -s "query"  # open the picker in full-text mode with this search
+sesi -l -s "q"   # print the matches, with a fifth column: the matching text
 sesi -no-cache   # rescan everything; neither read nor write the cache
 sesi -version    # print the version
 ```
 
 Type to filter: every space-separated keyword must appear in the session name or directory (case-insensitive). Matches stay most-recent-first.
 
-| Key            | Action                                     |
-| -------------- | ------------------------------------------ |
-| `↑`, `↓`       | move                                       |
-| `pgup`, `pgdn` | page                                       |
-| `enter`        | resume (or attach to) the selected session |
-| `esc`          | clear the filter; with no filter, quit     |
-| `ctrl+c`       | quit                                       |
+Press `ctrl+f` for full-text search: every keyword must then appear in the conversation itself (or in the name or directory). Each match shows the text around it. The search starts when you pause typing.
+
+| Key            | Action                                                     |
+| -------------- | ---------------------------------------------------------- |
+| `↑`, `↓`       | move                                                       |
+| `pgup`, `pgdn` | page                                                       |
+| `enter`        | resume (or attach to) the selected session                 |
+| `ctrl+f`       | switch between name filter and full-text search            |
+| `tab`          | mark or unmark the selected session for deletion           |
+| `ctrl+d`       | delete the marked sessions, or the selected one; asks y/N  |
+| `esc`          | clear the filter; with no filter, quit                     |
+| `ctrl+c`       | quit                                                       |
 
 ## How it works
 
@@ -48,9 +55,11 @@ Type to filter: every space-separated keyword must appear in the session name or
   - `● open · <status>`: open in another terminal. Enter asks first (`y` resumes a second copy; any other key cancels).
   - In `-l` output the last column is `bg:<id>:<state>`, `open:<status>` or `-`.
   - If `claude agents` fails, the picker says so and nothing is marked.
+- **Full-text search** reads your prompts and Claude's replies. Tool calls, tool output (file contents, command output), thinking and injected system text are not searched. The text of a session that was continued in another one counts for the newer one. A search reads every transcript, which takes a fraction of a second.
+- **Delete** removes everything Claude Code keeps for the session in `~/.claude`: the transcript, its `<id>/` folder (subagents, tool results), `file-history/<id>`, `session-env/<id>` and `tasks/<id>`, and the same for older sessions that were continued in it. On macOS it all goes to the Trash, into one folder `sesi <name> <short id>` that keeps the paths below `~/.claude`, so you can move it back. Elsewhere it is deleted for good. Running sessions can't be deleted; close or stop them first. Your prompt history (`~/.claude/history.jsonl`) is left alone. To delete a whole project's data use `claude purge <path>`.
 - **Resume**: `sesi` changes to the session's working directory and replaces itself with `claude --resume <id>`. If that directory no longer exists, it exits with an error instead.
 
-`sesi` never writes to `~/.claude`. It reads session transcripts, whose format is undocumented and may change with Claude Code updates. It is not affiliated with Anthropic.
+`sesi` writes to `~/.claude` only when you delete a session. It reads session transcripts, whose format is undocumented and may change with Claude Code updates. It is not affiliated with Anthropic.
 
 ## License
 
